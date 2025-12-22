@@ -24,9 +24,10 @@ SPDX-License-Identifier: MIT
         >
             <slot />
         </button>
-        <Button v-else-if="isDownloading" class="grey quick-download-button fullwidth anchor" @input.stop style="min-height: unset">{{
-            t("lobby.components.controls.downloadContentButton.downloading")
-        }}</Button>
+        <Button v-else-if="isDownloading" class="grey quick-download-button fullwidth anchor" @input.stop style="min-height: unset"
+            >{{ t("lobby.components.controls.downloadContentButton.downloading") }}
+            {{ requiredContentCount === 1 ? "" : `${startIncompletedItemsCount - incompletedItemsCount} / ${startIncompletedItemsCount}` }}
+        </Button>
         <Button v-else class="red quick-download-button fullwidth" @click="beginDownload(maps, engines, games)" style="min-height: unset">{{
             t("lobby.components.controls.downloadContentButton.download")
         }}</Button>
@@ -49,6 +50,7 @@ SPDX-License-Identifier: MIT
 
         <button v-else-if="isDownloading" class="fullwidth quick-play-button-large anchor" style="min-height: unset">
             {{ t("lobby.components.controls.downloadContentButton.downloading") }}
+            {{ requiredContentCount === 1 ? "" : `${startIncompletedItemsCount - incompletedItemsCount} / ${startIncompletedItemsCount}` }}
         </button>
 
         <button v-else class="red fullwidth quick-play-button-large" @click="beginDownload(maps, engines, games)" style="min-height: unset">
@@ -86,6 +88,7 @@ const isDownloading = ref(false);
 
 const ready = computed(() => {
     const targetList = new Set([...maps, ...games, ...engines]);
+
     if (targetList.size == 0) return true;
     let availableContent = new Set(mapsStore.availableMapNames);
     availableContent = availableContent.union(new Set(enginesStore.availableEngineVersions.map((e) => e.id)));
@@ -94,19 +97,35 @@ const ready = computed(() => {
     else return true;
 });
 
+const startIncompletedItemsCount = ref(0);
+
+const incompletedItemsCount = computed(() => {
+    const requiredMaps = new Set(maps).difference(new Set(mapsStore.availableMapNames));
+    const requiredEngines = new Set(engines).difference(new Set(enginesStore.availableEngineVersions.map((version) => version.id)));
+    const requiredGames = new Set(games).difference(new Set(gameStore.availableGameVersions.keys()));
+
+    return requiredMaps.size + requiredEngines.size + requiredGames.size;
+});
+
+const requiredContentCount = maps.length + engines.length + games.length;
+
 function updateDownloadStatus(value: boolean) {
+    if (isDownloading.value && incompletedItemsCount.value !== 0) return;
+
     isDownloading.value = value;
 }
 
 // Note; we have to await each download because we need to update pr-downloader to accept concurrent downloads
 async function beginDownload(maps?: string[], engines?: string[], games?: string[]) {
-    for (const map of maps ?? []) {
+    startIncompletedItemsCount.value = incompletedItemsCount.value;
+
+    for (const map of new Set(maps ?? []).difference(new Set(mapsStore.availableMapNames))) {
         await downloadMap(map);
     }
-    for (const engine of engines ?? []) {
+    for (const engine of new Set(engines ?? []).difference(new Set(enginesStore.availableEngineVersions.map((version) => version.id)))) {
         await downloadEngine(engine);
     }
-    for (const game of games ?? []) {
+    for (const game of new Set(games ?? []).difference(new Set(gameStore.availableGameVersions.keys()))) {
         await downloadGame(game);
     }
 }
